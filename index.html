@@ -1,0 +1,2593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Time Tracker</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#4f46e5">
+    <meta name="description" content="A local time tracking web application">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='45' fill='%234f46e5'/%3E%3Ccircle cx='50' cy='50' r='35' fill='none' stroke='white' stroke-width='3'/%3E%3Cline x1='50' y1='50' x2='50' y2='25' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3Cline x1='50' y1='50' x2='65' y2='55' stroke='white' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='50' cy='50' r='3' fill='white'/%3E%3C/svg%3E">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.js"></script>
+    <style>
+        /* ===== CSS Reset & Variables ===== */
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        :root {
+            --primary: #4f46e5;
+            --primary-hover: #4338ca;
+            --primary-light: #e0e7ff;
+            --danger: #ef4444;
+            --danger-hover: #dc2626;
+            --success: #22c55e;
+            --warning: #f59e0b;
+            --bg: #f8fafc;
+            --bg-card: #ffffff;
+            --bg-sidebar: #1e1b4b;
+            --text: #1e293b;
+            --text-secondary: #64748b;
+            --text-sidebar: #e0e7ff;
+            --border: #e2e8f0;
+            --radius: 8px;
+            --shadow: 0 1px 3px rgba(0,0,0,0.1), 0 1px 2px rgba(0,0,0,0.06);
+            --shadow-lg: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -4px rgba(0,0,0,0.1);
+            --transition: 150ms ease;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.5;
+            min-height: 100vh;
+            display: flex;
+        }
+
+        /* ===== Sidebar ===== */
+        .sidebar {
+            width: 240px;
+            background: var(--bg-sidebar);
+            color: var(--text-sidebar);
+            display: flex;
+            flex-direction: column;
+            position: fixed;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            z-index: 100;
+            transition: transform var(--transition);
+        }
+
+        .sidebar-header {
+            padding: 20px;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .sidebar-header h1 {
+            font-size: 1.25rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .sidebar-nav {
+            flex: 1;
+            padding: 12px 0;
+            overflow-y: auto;
+        }
+
+        .nav-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 20px;
+            cursor: pointer;
+            transition: background var(--transition);
+            font-size: 0.9rem;
+            border: none;
+            background: none;
+            color: var(--text-sidebar);
+            width: 100%;
+            text-align: left;
+        }
+
+        .nav-item:hover { background: rgba(255,255,255,0.1); }
+        .nav-item.active { background: rgba(255,255,255,0.15); font-weight: 600; }
+        .nav-item svg { width: 18px; height: 18px; flex-shrink: 0; }
+
+        .sidebar-footer {
+            padding: 16px 20px;
+            border-top: 1px solid rgba(255,255,255,0.1);
+            font-size: 0.75rem;
+            opacity: 0.6;
+        }
+
+        /* ===== Main Content ===== */
+        .main {
+            margin-left: 240px;
+            flex: 1;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .topbar {
+            background: var(--bg-card);
+            border-bottom: 1px solid var(--border);
+            padding: 12px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: sticky;
+            top: 0;
+            z-index: 50;
+        }
+
+        .topbar h2 { font-size: 1.1rem; font-weight: 600; }
+
+        .menu-toggle {
+            display: none;
+            background: none;
+            border: none;
+            cursor: pointer;
+            padding: 4px;
+            color: var(--text);
+        }
+
+        .content { padding: 24px; flex: 1; }
+
+        /* ===== Page Sections (only active is visible) ===== */
+        .page { display: none; }
+        .page.active { display: block; }
+
+        /* ===== Cards ===== */
+        .card {
+            background: var(--bg-card);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            border: 1px solid var(--border);
+            padding: 20px;
+            margin-bottom: 16px;
+        }
+
+        .card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 16px;
+        }
+
+        .card-header h3 { font-size: 1rem; font-weight: 600; }
+
+        /* ===== Stats Grid ===== */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .stat-card {
+            background: var(--bg-card);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            border: 1px solid var(--border);
+            padding: 16px;
+        }
+
+        .stat-label { font-size: 0.8rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em; }
+        .stat-value { font-size: 1.5rem; font-weight: 700; margin-top: 4px; }
+        .stat-sub { font-size: 0.8rem; color: var(--text-secondary); margin-top: 2px; }
+
+        /* ===== Buttons ===== */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 16px;
+            border-radius: var(--radius);
+            font-size: 0.85rem;
+            font-weight: 500;
+            cursor: pointer;
+            border: 1px solid transparent;
+            transition: all var(--transition);
+        }
+
+        .btn-primary { background: var(--primary); color: #fff; }
+        .btn-primary:hover { background: var(--primary-hover); }
+        .btn-danger { background: var(--danger); color: #fff; }
+        .btn-danger:hover { background: var(--danger-hover); }
+        .btn-outline { background: transparent; border-color: var(--border); color: var(--text); }
+        .btn-outline:hover { background: var(--bg); }
+        .btn-sm { padding: 4px 10px; font-size: 0.8rem; }
+        .btn-icon {
+            background: none;
+            border: none;
+            cursor: pointer;
+            padding: 4px;
+            color: var(--text-secondary);
+            display: inline-flex;
+            align-items: center;
+            border-radius: 4px;
+        }
+        .btn-icon:hover { background: var(--bg); color: var(--text); }
+
+        /* ===== Forms ===== */
+        .form-group { margin-bottom: 14px; }
+        .form-group label {
+            display: block;
+            font-size: 0.8rem;
+            font-weight: 500;
+            margin-bottom: 4px;
+            color: var(--text-secondary);
+        }
+
+        .form-control {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            font-size: 0.9rem;
+            font-family: inherit;
+            transition: border-color var(--transition);
+            background: var(--bg-card);
+            color: var(--text);
+        }
+
+        .form-control:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }
+
+        textarea.form-control { resize: vertical; min-height: 60px; }
+
+        select.form-control { cursor: pointer; }
+
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        .color-input-wrapper {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        input[type="color"] {
+            width: 36px;
+            height: 36px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            cursor: pointer;
+            padding: 2px;
+        }
+
+        /* ===== Tags ===== */
+        .tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: 500;
+            background: var(--primary-light);
+            color: var(--primary);
+        }
+
+        .tag-removable .tag-remove {
+            cursor: pointer;
+            font-weight: 700;
+            margin-left: 2px;
+        }
+
+        .tags-input-wrapper {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+            padding: 6px 8px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            min-height: 38px;
+            align-items: center;
+            cursor: text;
+        }
+
+        .tags-input-wrapper:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }
+
+        .tags-input-wrapper input {
+            border: none;
+            outline: none;
+            flex: 1;
+            min-width: 80px;
+            font-size: 0.85rem;
+            font-family: inherit;
+            background: transparent;
+        }
+
+        /* ===== Table ===== */
+        .table-wrapper { overflow-x: auto; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.85rem;
+        }
+
+        th, td {
+            text-align: left;
+            padding: 10px 12px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        th {
+            font-weight: 600;
+            color: var(--text-secondary);
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+        }
+
+        tr:hover td { background: var(--bg); }
+
+        .project-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 6px;
+        }
+
+        /* ===== Modal ===== */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 200;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity var(--transition);
+        }
+
+        .modal-overlay.open { opacity: 1; pointer-events: auto; }
+
+        .modal {
+            background: var(--bg-card);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow-lg);
+            width: 90%;
+            max-width: 520px;
+            max-height: 90vh;
+            overflow-y: auto;
+            transform: translateY(20px);
+            transition: transform var(--transition);
+        }
+
+        .modal-overlay.open .modal { transform: translateY(0); }
+
+        .modal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .modal-header h3 { font-size: 1rem; font-weight: 600; }
+        .modal-body { padding: 20px; }
+        .modal-footer {
+            padding: 12px 20px;
+            border-top: 1px solid var(--border);
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+        }
+
+        /* ===== Charts ===== */
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-height: 300px;
+        }
+
+        .charts-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            margin-bottom: 16px;
+        }
+
+        /* ===== Filter Bar ===== */
+        .filter-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+
+        .filter-bar .form-control { width: auto; min-width: 150px; }
+
+        /* ===== Empty State ===== */
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            color: var(--text-secondary);
+        }
+
+        .empty-state svg { width: 48px; height: 48px; margin-bottom: 12px; opacity: 0.4; }
+        .empty-state h4 { font-size: 1rem; margin-bottom: 4px; color: var(--text); }
+        .empty-state p { font-size: 0.85rem; }
+
+        /* ===== Task Template List ===== */
+        .template-list { list-style: none; }
+        .template-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 10px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            margin-bottom: 6px;
+            background: var(--bg);
+        }
+        .template-item .drag-handle { cursor: grab; color: var(--text-secondary); }
+        .template-item .template-name { flex: 1; font-size: 0.85rem; }
+
+        /* ===== Project Card Grid ===== */
+        .project-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 16px;
+        }
+
+        .project-card {
+            background: var(--bg-card);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            border: 1px solid var(--border);
+            overflow: hidden;
+            transition: box-shadow var(--transition);
+        }
+
+        .project-card:hover { box-shadow: var(--shadow-lg); }
+
+        .project-card-banner {
+            height: 6px;
+        }
+
+        .project-card-body { padding: 16px; }
+        .project-card-body h4 { font-size: 0.95rem; margin-bottom: 4px; }
+        .project-card-body p { font-size: 0.8rem; color: var(--text-secondary); }
+        .project-card-footer {
+            padding: 10px 16px;
+            border-top: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .project-card-meta { font-size: 0.75rem; color: var(--text-secondary); }
+
+        /* ===== Toast Notification ===== */
+        .toast-container {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 300;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .toast {
+            background: var(--bg-card);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow-lg);
+            padding: 12px 16px;
+            font-size: 0.85rem;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            animation: slideIn 0.3s ease;
+            border-left: 4px solid var(--primary);
+        }
+
+        .toast.success { border-left-color: var(--success); }
+        .toast.error { border-left-color: var(--danger); }
+        .toast.warning { border-left-color: var(--warning); }
+
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+
+        /* ===== Confirm Dialog ===== */
+        .confirm-text { font-size: 0.9rem; margin-bottom: 8px; }
+
+        /* ===== Responsive ===== */
+        @media (max-width: 768px) {
+            .sidebar { transform: translateX(-100%); }
+            .sidebar.open { transform: translateX(0); }
+            .main { margin-left: 0; }
+            .menu-toggle { display: block; }
+            .form-row { grid-template-columns: 1fr; }
+            .charts-grid { grid-template-columns: 1fr; }
+            .stats-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+        }
+
+        /* ===== Overlay for mobile sidebar ===== */
+        .sidebar-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.3);
+            z-index: 99;
+        }
+
+        .sidebar-overlay.open { display: block; }
+
+        /* ===== Duration badge ===== */
+        .duration-badge {
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* ===== Entry Actions ===== */
+        .entry-actions { display: flex; gap: 4px; }
+
+        /* ===== Week Planner Timetable ===== */
+        .wk-toolbar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 16px;
+            flex-wrap: wrap;
+        }
+        .wk-toolbar .wk-label {
+            font-size: 0.95rem;
+            font-weight: 600;
+            min-width: 220px;
+            text-align: center;
+        }
+        .wk-grid-wrapper {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            overflow-x: auto;
+        }
+        .wk-grid {
+            display: grid;
+            grid-template-columns: 56px repeat(7, 1fr);
+            min-width: 760px;
+            user-select: none;
+        }
+        .wk-header {
+            background: var(--bg);
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-align: center;
+            padding: 8px 4px;
+            border-bottom: 2px solid var(--border);
+            position: sticky;
+            top: 0;
+            z-index: 2;
+        }
+        .wk-header.today-col { color: var(--primary); }
+        .wk-time-label {
+            font-size: 0.7rem;
+            color: var(--text-secondary);
+            text-align: right;
+            padding: 0 6px;
+            border-right: 1px solid var(--border);
+            position: relative;
+            height: 48px;
+        }
+        .wk-time-label span {
+            position: absolute;
+            top: -0.45em;
+            right: 6px;
+        }
+        .wk-cell {
+            position: relative;
+            height: 48px;
+            border-bottom: 1px solid #f1f5f9;
+            border-right: 1px solid #f1f5f9;
+            cursor: crosshair;
+            transition: background 60ms;
+        }
+        .wk-cell:hover { background: var(--primary-light); }
+        .wk-cell.wk-half { border-bottom: 1px dashed #f1f5f9; }
+        .wk-cell.wk-selecting { background: rgba(79, 70, 229, 0.12); }
+        .wk-cell.today-col { background: rgba(79, 70, 229, 0.03); }
+        .wk-cell.today-col:hover { background: var(--primary-light); }
+
+        .wk-entry {
+            position: absolute;
+            left: 2px;
+            right: 2px;
+            border-radius: 4px;
+            padding: 2px 5px;
+            font-size: 0.7rem;
+            line-height: 1.2;
+            overflow: hidden;
+            cursor: grab;
+            z-index: 1;
+            color: #fff;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.15);
+            transition: box-shadow 100ms, opacity 100ms;
+            display: flex;
+            flex-direction: column;
+            min-height: 18px;
+        }
+        .wk-entry:hover { box-shadow: 0 2px 6px rgba(0,0,0,0.25); }
+        .wk-entry.dragging { opacity: 0.5; cursor: grabbing; }
+        .wk-entry .wk-entry-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .wk-entry .wk-entry-time { opacity: 0.85; white-space: nowrap; }
+
+        .wk-entry-actions {
+            position: absolute;
+            top: 1px;
+            right: 1px;
+            display: none;
+            gap: 2px;
+        }
+        .wk-entry:hover .wk-entry-actions { display: flex; }
+        .wk-entry-actions button {
+            background: rgba(255,255,255,0.85);
+            border: none;
+            border-radius: 3px;
+            cursor: pointer;
+            width: 18px;
+            height: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.65rem;
+            color: var(--text);
+            padding: 0;
+        }
+        .wk-entry-actions button:hover { background: #fff; }
+
+        .wk-drop-ghost {
+            position: absolute;
+            left: 2px;
+            right: 2px;
+            border-radius: 4px;
+            border: 2px dashed var(--primary);
+            background: rgba(79, 70, 229, 0.08);
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        .wk-day-total {
+            text-align: center;
+            font-size: 0.75rem;
+            font-weight: 600;
+            padding: 6px 4px;
+            border-top: 2px solid var(--border);
+            background: var(--bg);
+            color: var(--text-secondary);
+        }
+        .wk-day-total.today-col { color: var(--primary); }
+
+        .wk-context-menu {
+            position: fixed;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow-lg);
+            z-index: 250;
+            min-width: 160px;
+            padding: 4px 0;
+            display: none;
+        }
+        .wk-context-menu.open { display: block; }
+        .wk-context-menu button {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            width: 100%;
+            padding: 8px 14px;
+            border: none;
+            background: none;
+            cursor: pointer;
+            font-size: 0.82rem;
+            color: var(--text);
+            text-align: left;
+            font-family: inherit;
+        }
+        .wk-context-menu button:hover { background: var(--bg); }
+        .wk-context-menu .ctx-danger { color: var(--danger); }
+    </style>
+</head>
+<body>
+    <!-- Sidebar Overlay (mobile) -->
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+            <h1>
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                Time Tracker
+            </h1>
+        </div>
+        <nav class="sidebar-nav">
+            <button class="nav-item active" data-page="dashboard">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+                Dashboard
+            </button>
+            <button class="nav-item" data-page="entries">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+                Time Entries
+            </button>
+            <button class="nav-item" data-page="weekplanner">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                Week Planner
+            </button>
+            <button class="nav-item" data-page="projects">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                Projects
+            </button>
+            <button class="nav-item" data-page="reports">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                Reports
+            </button>
+            <button class="nav-item" data-page="settings">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                Settings
+            </button>
+        </nav>
+        <div class="sidebar-footer">Time Tracker v1.2</div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="main">
+        <header class="topbar">
+            <div style="display:flex;align-items:center;gap:12px;">
+                <button class="menu-toggle" id="menuToggle">
+                    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+                </button>
+                <h2 id="pageTitle">Dashboard</h2>
+            </div>
+            <button class="btn btn-primary" id="newEntryBtn">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                New Entry
+            </button>
+        </header>
+
+        <div class="content">
+            <!-- Dashboard Page -->
+            <div class="page active" id="page-dashboard">
+                <div class="stats-grid" id="dashboardStats"></div>
+                <div class="charts-grid">
+                    <div class="card">
+                        <div class="card-header"><h3>Hours by Project (This Week)</h3></div>
+                        <div class="chart-container"><canvas id="chartProjectHours"></canvas></div>
+                    </div>
+                    <div class="card">
+                        <div class="card-header"><h3>Daily Hours (This Week)</h3></div>
+                        <div class="chart-container"><canvas id="chartDailyHours"></canvas></div>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <h3>Recent Entries</h3>
+                        <button class="btn btn-outline btn-sm" onclick="App.navigateTo('entries')">View All</button>
+                    </div>
+                    <div class="table-wrapper" id="recentEntriesTable"></div>
+                </div>
+            </div>
+
+            <!-- Time Entries Page -->
+            <div class="page" id="page-entries">
+                <div class="filter-bar">
+                    <input type="date" class="form-control" id="filterDateFrom" title="From date">
+                    <span style="color:var(--text-secondary)">to</span>
+                    <input type="date" class="form-control" id="filterDateTo" title="To date">
+                    <select class="form-control" id="filterProject">
+                        <option value="">All Projects</option>
+                    </select>
+                    <input type="text" class="form-control" id="filterSearch" placeholder="Search entries..." style="min-width:200px">
+                    <button class="btn btn-outline btn-sm" id="clearFiltersBtn">Clear</button>
+                </div>
+                <div class="card">
+                    <div class="table-wrapper" id="entriesTableWrapper"></div>
+                </div>
+            </div>
+
+            <!-- Week Planner Page -->
+            <div class="page" id="page-weekplanner">
+                <div class="wk-toolbar">
+                    <button class="btn btn-outline btn-sm" id="wkPrev" title="Previous week">&larr;</button>
+                    <span class="wk-label" id="wkLabel"></span>
+                    <button class="btn btn-outline btn-sm" id="wkNext" title="Next week">&rarr;</button>
+                    <button class="btn btn-outline btn-sm" id="wkToday">Today</button>
+                    <select class="form-control" id="wkProjectFilter" style="width:auto;min-width:150px;">
+                        <option value="">All Projects</option>
+                    </select>
+                </div>
+                <div class="wk-grid-wrapper">
+                    <div class="wk-grid" id="wkGrid"></div>
+                </div>
+            </div>
+
+            <!-- Context Menu for Week Planner -->
+            <div class="wk-context-menu" id="wkContextMenu">
+                <button id="ctxEdit">&#9998; Edit Entry</button>
+                <button id="ctxCopy">&#10697; Copy Entry</button>
+                <button id="ctxCopyToTomorrow">&#8680; Copy to Next Day</button>
+                <button id="ctxDelete" class="ctx-danger">&#10005; Delete Entry</button>
+            </div>
+
+            <!-- Projects Page -->
+            <div class="page" id="page-projects">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+                    <p style="color:var(--text-secondary);font-size:0.85rem;" id="projectCount"></p>
+                    <button class="btn btn-primary" id="newProjectBtn">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                        New Project
+                    </button>
+                </div>
+                <div class="project-grid" id="projectGrid"></div>
+            </div>
+
+            <!-- Reports Page -->
+            <div class="page" id="page-reports">
+                <div class="filter-bar">
+                    <select class="form-control" id="reportRange">
+                        <option value="week">This Week</option>
+                        <option value="weekView">Week View</option>
+                        <option value="month">This Month</option>
+                        <option value="quarter">This Quarter</option>
+                        <option value="year">This Year</option>
+                        <option value="custom">Custom Range</option>
+                    </select>
+                    <select class="form-control" id="reportWeekSelect" style="display:none;min-width:260px"></select>
+                    <input type="date" class="form-control" id="reportFrom" style="display:none">
+                    <input type="date" class="form-control" id="reportTo" style="display:none">
+                    <select class="form-control" id="reportProject">
+                        <option value="">All Projects</option>
+                    </select>
+                    <button class="btn btn-outline btn-sm" id="generateReportBtn">Generate</button>
+                </div>
+                <div class="stats-grid" id="reportStats"></div>
+                <div class="charts-grid">
+                    <div class="card">
+                        <div class="card-header"><h3>Time by Project</h3></div>
+                        <div class="chart-container"><canvas id="reportChartProject"></canvas></div>
+                    </div>
+                    <div class="card">
+                        <div class="card-header"><h3>Time by Task</h3></div>
+                        <div class="chart-container"><canvas id="reportChartTask"></canvas></div>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><h3>Daily Breakdown</h3></div>
+                    <div class="chart-container"><canvas id="reportChartDaily"></canvas></div>
+                </div>
+                <div class="card" style="margin-top:16px;">
+                    <div class="card-header"><h3>Hours by Project &amp; Task</h3></div>
+                    <div class="table-wrapper" id="reportProjectTaskSummary"></div>
+                </div>
+                <div class="card" style="margin-top:16px;">
+                    <div class="card-header">
+                        <h3>Detailed Entries</h3>
+                        <button class="btn btn-outline btn-sm" id="exportReportBtn">Export JSON</button>
+                    </div>
+                    <div class="table-wrapper" id="reportTableWrapper"></div>
+                </div>
+            </div>
+
+            <!-- Settings Page -->
+            <div class="page" id="page-settings">
+                <div class="card">
+                    <div class="card-header"><h3>Data Management</h3></div>
+                    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                        <button class="btn btn-primary" id="exportDataBtn">Export All Data (JSON)</button>
+                        <button class="btn btn-outline" id="importDataBtn">Import Data</button>
+                        <input type="file" id="importFileInput" accept=".json" style="display:none">
+                    </div>
+                    <p style="font-size:0.8rem;color:var(--text-secondary);margin-top:10px;">
+                        Export creates a complete backup of your projects and time entries. Import will merge or replace data.
+                    </p>
+                </div>
+                <div class="card">
+                    <div class="card-header"><h3>Danger Zone</h3></div>
+                    <button class="btn btn-danger" id="clearAllDataBtn">Clear All Data</button>
+                    <p style="font-size:0.8rem;color:var(--text-secondary);margin-top:10px;">
+                        This will permanently delete all projects and time entries. This action cannot be undone.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: New/Edit Time Entry -->
+    <div class="modal-overlay" id="entryModal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3 id="entryModalTitle">New Time Entry</h3>
+                <button class="btn-icon" onclick="App.closeModal('entryModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="entryId">
+                <div class="form-group">
+                    <label>Project</label>
+                    <select class="form-control" id="entryProject"></select>
+                </div>
+                <div class="form-group">
+                    <label>Task</label>
+                    <select class="form-control" id="entryTask">
+                        <option value="">-- Select or type custom --</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Custom Task (if not in list)</label>
+                    <input type="text" class="form-control" id="entryCustomTask" placeholder="Type custom task name...">
+                </div>
+                <div class="form-group">
+                    <label>Date</label>
+                    <input type="date" class="form-control" id="entryDate">
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Start Time</label>
+                        <input type="time" class="form-control" id="entryStart">
+                    </div>
+                    <div class="form-group">
+                        <label>End Time</label>
+                        <input type="time" class="form-control" id="entryEnd">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Tags</label>
+                    <div class="tags-input-wrapper" id="entryTagsWrapper">
+                        <input type="text" id="entryTagsInput" placeholder="Type and press Enter...">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Notes</label>
+                    <textarea class="form-control" id="entryNotes" rows="2" placeholder="Optional notes..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline" onclick="App.closeModal('entryModal')">Cancel</button>
+                <button class="btn btn-primary" id="saveEntryBtn">Save Entry</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: New/Edit Project -->
+    <div class="modal-overlay" id="projectModal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3 id="projectModalTitle">New Project</h3>
+                <button class="btn-icon" onclick="App.closeModal('projectModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="projectId">
+                <div class="form-group">
+                    <label>Project Name</label>
+                    <input type="text" class="form-control" id="projectName" placeholder="My Project">
+                </div>
+                <div class="form-group">
+                    <label>Colour</label>
+                    <div class="color-input-wrapper">
+                        <input type="color" id="projectColor" value="#4f46e5">
+                        <span id="projectColorHex" style="font-size:0.85rem;color:var(--text-secondary);">#4f46e5</span>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Status</label>
+                    <select class="form-control" id="projectStatus">
+                        <option value="active">Active</option>
+                        <option value="archived">Archived</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Task Templates</label>
+                    <p style="font-size:0.75rem;color:var(--text-secondary);margin-bottom:6px;">
+                        Define reusable tasks for this project. These will appear when creating time entries.
+                    </p>
+                    <ul class="template-list" id="templateList"></ul>
+                    <div style="display:flex;gap:6px;margin-top:8px;">
+                        <input type="text" class="form-control" id="newTemplateName" placeholder="Task name" style="flex:1">
+                        <input type="text" class="form-control" id="newTemplateTags" placeholder="Tags (comma-separated)" style="flex:1">
+                        <button class="btn btn-outline btn-sm" id="addTemplateBtn">Add</button>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline" onclick="App.closeModal('projectModal')">Cancel</button>
+                <button class="btn btn-primary" id="saveProjectBtn">Save Project</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Confirm -->
+    <div class="modal-overlay" id="confirmModal">
+        <div class="modal" style="max-width:400px">
+            <div class="modal-header">
+                <h3 id="confirmTitle">Confirm</h3>
+                <button class="btn-icon" onclick="App.closeModal('confirmModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p class="confirm-text" id="confirmText"></p>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline" onclick="App.closeModal('confirmModal')">Cancel</button>
+                <button class="btn btn-danger" id="confirmYesBtn">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div class="toast-container" id="toastContainer"></div>
+
+    <script>
+    /* ================================================================
+       TIME TRACKER APPLICATION - v1.2
+       Pure vanilla JS, no dependencies (except Chart.js via CDN)
+       ================================================================ */
+
+    const App = (() => {
+        // ─── State ────────────────────────────────────────────────
+        const STORAGE_KEY = 'timetracker_data';
+        let state = {
+            projects: [],
+            entries: [],
+        };
+        let charts = {};
+        let currentTags = [];
+        let tempTemplates = [];
+
+        // ─── Utility Helpers ──────────────────────────────────────
+        const uid = () => Date.now().toString(36) + Math.random().toString(36).substr(2, 5);
+
+        const formatDuration = (minutes) => {
+            if (!minutes || minutes < 0) return '0h 0m';
+            const h = Math.floor(minutes / 60);
+            const m = Math.round(minutes % 60);
+            return `${h}h ${m}m`;
+        };
+
+        const formatHours = (minutes) => {
+            if (!minutes || minutes < 0) return '0.0';
+            return (minutes / 60).toFixed(1);
+        };
+
+        const calcMinutes = (start, end) => {
+            if (!start || !end) return 0;
+            const [sh, sm] = start.split(':').map(Number);
+            const [eh, em] = end.split(':').map(Number);
+            let diff = (eh * 60 + em) - (sh * 60 + sm);
+            if (diff < 0) diff += 24 * 60; // handle overnight
+            return diff;
+        };
+
+        const todayStr = () => new Date().toISOString().split('T')[0];
+
+        const getWeekStart = (date = new Date()) => {
+            const d = new Date(date);
+            const day = d.getDay();
+            const diff = d.getDate() - day + (day === 0 ? -6 : 1); // Monday start
+            d.setDate(diff);
+            d.setHours(0, 0, 0, 0);
+            return d;
+        };
+
+        const getMonthStart = (date = new Date()) => {
+            const d = new Date(date);
+            d.setDate(1);
+            d.setHours(0, 0, 0, 0);
+            return d;
+        };
+
+        const getQuarterStart = (date = new Date()) => {
+            const d = new Date(date);
+            const q = Math.floor(d.getMonth() / 3) * 3;
+            d.setMonth(q, 1);
+            d.setHours(0, 0, 0, 0);
+            return d;
+        };
+
+        const getYearStart = (date = new Date()) => {
+            const d = new Date(date);
+            d.setMonth(0, 1);
+            d.setHours(0, 0, 0, 0);
+            return d;
+        };
+
+        const formatDate = (dateStr) => {
+            const d = new Date(dateStr + 'T00:00:00');
+            return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+        };
+
+        const formatDayShort = (dateStr) => {
+            const d = new Date(dateStr + 'T00:00:00');
+            return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' });
+        };
+
+        const getProject = (id) => state.projects.find(p => p.id === id);
+
+        const defaultColors = ['#4f46e5', '#0891b2', '#059669', '#d97706', '#dc2626', '#7c3aed', '#db2777', '#2563eb'];
+
+        // ─── Storage ──────────────────────────────────────────────
+        const save = () => {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            } catch (e) {
+                toast('Failed to save data: storage may be full.', 'error');
+            }
+        };
+
+        const load = () => {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    state.projects = parsed.projects || [];
+                    state.entries = parsed.entries || [];
+                }
+            } catch (e) {
+                toast('Failed to load saved data.', 'error');
+            }
+        };
+
+        // ─── Toast ────────────────────────────────────────────────
+        const toast = (message, type = 'success') => {
+            const container = document.getElementById('toastContainer');
+            const el = document.createElement('div');
+            el.className = `toast ${type}`;
+            el.textContent = message;
+            container.appendChild(el);
+            setTimeout(() => { el.remove(); }, 3000);
+        };
+
+        // ─── Modal Helpers ────────────────────────────────────────
+        const openModal = (id) => {
+            document.getElementById(id).classList.add('open');
+        };
+
+        const closeModal = (id) => {
+            document.getElementById(id).classList.remove('open');
+        };
+
+        const confirm = (title, text) => {
+            return new Promise((resolve) => {
+                document.getElementById('confirmTitle').textContent = title;
+                document.getElementById('confirmText').textContent = text;
+                openModal('confirmModal');
+                const yesBtn = document.getElementById('confirmYesBtn');
+                const handler = () => {
+                    yesBtn.removeEventListener('click', handler);
+                    closeModal('confirmModal');
+                    resolve(true);
+                };
+                yesBtn.addEventListener('click', handler);
+                // If overlay clicked (cancel), resolve false
+                const overlay = document.getElementById('confirmModal');
+                const cancelHandler = (e) => {
+                    if (e.target === overlay) {
+                        overlay.removeEventListener('click', cancelHandler);
+                        closeModal('confirmModal');
+                        resolve(false);
+                    }
+                };
+                overlay.addEventListener('click', cancelHandler);
+            });
+        };
+
+        // ─── Navigation ──────────────────────────────────────────
+        const navigateTo = (page) => {
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            document.getElementById(`page-${page}`).classList.add('active');
+            document.querySelector(`[data-page="${page}"]`).classList.add('active');
+
+            const titles = { dashboard: 'Dashboard', entries: 'Time Entries', weekplanner: 'Week Planner', projects: 'Projects', reports: 'Reports', settings: 'Settings' };
+            document.getElementById('pageTitle').textContent = titles[page] || page;
+
+            // Refresh page data
+            if (page === 'dashboard') renderDashboard();
+            else if (page === 'entries') renderEntries();
+            else if (page === 'weekplanner') renderWeekPlanner();
+            else if (page === 'projects') renderProjects();
+            else if (page === 'reports') renderReports();
+
+            // Close mobile sidebar
+            document.getElementById('sidebar').classList.remove('open');
+            document.getElementById('sidebarOverlay').classList.remove('open');
+        };
+
+        // ─── Populate Project Dropdowns ──────────────────────────
+        const populateProjectSelects = () => {
+            const selects = ['entryProject', 'filterProject', 'reportProject'];
+            const activeProjects = state.projects.filter(p => p.status !== 'archived');
+            selects.forEach(id => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                const current = el.value;
+                const isFilter = id !== 'entryProject';
+                el.innerHTML = isFilter ? '<option value="">All Projects</option>' : '<option value="">-- Select Project --</option>';
+                activeProjects.forEach(p => {
+                    el.innerHTML += `<option value="${p.id}">${p.name}</option>`;
+                });
+                if (current) el.value = current;
+            });
+        };
+
+        // ─── Dashboard ──────────────────────────────────────────
+        const renderDashboard = () => {
+            const now = new Date();
+            const weekStart = getWeekStart(now);
+            const today = todayStr();
+
+            const weekEntries = state.entries.filter(e => new Date(e.date + 'T00:00:00') >= weekStart);
+            const todayEntries = state.entries.filter(e => e.date === today);
+
+            const weekMinutes = weekEntries.reduce((s, e) => s + (e.minutes || 0), 0);
+            const todayMinutes = todayEntries.reduce((s, e) => s + (e.minutes || 0), 0);
+            const totalEntries = state.entries.length;
+            const activeProjects = state.projects.filter(p => p.status !== 'archived').length;
+
+            document.getElementById('dashboardStats').innerHTML = `
+                <div class="stat-card">
+                    <div class="stat-label">Today</div>
+                    <div class="stat-value">${formatHours(todayMinutes)}h</div>
+                    <div class="stat-sub">${todayEntries.length} entries</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">This Week</div>
+                    <div class="stat-value">${formatHours(weekMinutes)}h</div>
+                    <div class="stat-sub">${weekEntries.length} entries</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Total Entries</div>
+                    <div class="stat-value">${totalEntries}</div>
+                    <div class="stat-sub">all time</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Active Projects</div>
+                    <div class="stat-value">${activeProjects}</div>
+                    <div class="stat-sub">${state.projects.length} total</div>
+                </div>
+            `;
+
+            // Project Hours Chart (Doughnut)
+            const projectMinutes = {};
+            weekEntries.forEach(e => {
+                const p = getProject(e.projectId);
+                const name = p ? p.name : 'Unknown';
+                projectMinutes[name] = (projectMinutes[name] || 0) + (e.minutes || 0);
+            });
+
+            const projectNames = Object.keys(projectMinutes);
+            const projectHoursData = projectNames.map(n => +(projectMinutes[n] / 60).toFixed(1));
+            const projectColorsData = projectNames.map(n => {
+                const p = state.projects.find(pr => pr.name === n);
+                return p ? p.color : '#94a3b8';
+            });
+
+            renderChart('chartProjectHours', 'doughnut', {
+                labels: projectNames.length ? projectNames : ['No data'],
+                datasets: [{
+                    data: projectHoursData.length ? projectHoursData : [1],
+                    backgroundColor: projectColorsData.length ? projectColorsData : ['#e2e8f0'],
+                }]
+            }, { plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } } } });
+
+            // Daily Hours Chart (Bar)
+            const days = [];
+            for (let i = 0; i < 7; i++) {
+                const d = new Date(weekStart);
+                d.setDate(d.getDate() + i);
+                days.push(d.toISOString().split('T')[0]);
+            }
+            const dailyMinutes = days.map(d => weekEntries.filter(e => e.date === d).reduce((s, e) => s + (e.minutes || 0), 0));
+            const dailyHours = dailyMinutes.map(m => +(m / 60).toFixed(1));
+
+            renderChart('chartDailyHours', 'bar', {
+                labels: days.map(formatDayShort),
+                datasets: [{
+                    label: 'Hours',
+                    data: dailyHours,
+                    backgroundColor: 'rgba(79, 70, 229, 0.7)',
+                    borderRadius: 4,
+                }]
+            }, {
+                plugins: { legend: { display: false } },
+                scales: { y: { beginAtZero: true, title: { display: true, text: 'Hours' } } }
+            });
+
+            // Recent entries table (last 5)
+            const recent = [...state.entries].sort((a, b) => {
+                if (a.date !== b.date) return b.date.localeCompare(a.date);
+                return (b.startTime || '').localeCompare(a.startTime || '');
+            }).slice(0, 5);
+
+            const tableEl = document.getElementById('recentEntriesTable');
+            if (recent.length === 0) {
+                tableEl.innerHTML = '<div class="empty-state"><h4>No entries yet</h4><p>Click "New Entry" to start tracking your time.</p></div>';
+            } else {
+                tableEl.innerHTML = `<table>
+                    <thead><tr><th>Date</th><th>Project - Task</th><th>Duration</th><th>Time</th></tr></thead>
+                    <tbody>${recent.map(e => {
+                        const p = getProject(e.projectId);
+                        const pName = p ? p.name : 'Unknown';
+                        return `<tr>
+                            <td>${formatDate(e.date)}</td>
+                            <td>${p ? `<span class="project-dot" style="background:${p.color}"></span>` : ''}${pName}${e.task ? ` - ${e.task}` : ''}</td>
+                            <td class="duration-badge">${formatDuration(e.minutes)}</td>
+                            <td>${e.startTime || ''} - ${e.endTime || ''}</td>
+                        </tr>`;
+                    }).join('')}</tbody>
+                </table>`;
+            }
+        };
+
+        // ─── Chart Helper ────────────────────────────────────────
+        const renderChart = (canvasId, type, data, options = {}) => {
+            if (charts[canvasId]) {
+                charts[canvasId].destroy();
+            }
+            const ctx = document.getElementById(canvasId);
+            if (!ctx) return;
+            charts[canvasId] = new Chart(ctx, {
+                type,
+                data,
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    ...options,
+                }
+            });
+        };
+
+        // ─── Time Entries Page ───────────────────────────────────
+        const renderEntries = () => {
+            populateProjectSelects();
+            const fromDate = document.getElementById('filterDateFrom').value;
+            const toDate = document.getElementById('filterDateTo').value;
+            const projectFilter = document.getElementById('filterProject').value;
+            const search = document.getElementById('filterSearch').value.toLowerCase();
+
+            let filtered = [...state.entries];
+            if (fromDate) filtered = filtered.filter(e => e.date >= fromDate);
+            if (toDate) filtered = filtered.filter(e => e.date <= toDate);
+            if (projectFilter) filtered = filtered.filter(e => e.projectId === projectFilter);
+            if (search) filtered = filtered.filter(e => {
+                const p = getProject(e.projectId);
+                const searchStr = `${e.task} ${e.notes} ${e.tags.join(' ')} ${p ? p.name : ''}`.toLowerCase();
+                return searchStr.includes(search);
+            });
+
+            filtered.sort((a, b) => {
+                if (a.date !== b.date) return b.date.localeCompare(a.date);
+                return (b.startTime || '').localeCompare(a.startTime || '');
+            });
+
+            const wrapper = document.getElementById('entriesTableWrapper');
+            if (filtered.length === 0) {
+                wrapper.innerHTML = '<div class="empty-state"><h4>No entries found</h4><p>Try adjusting your filters or create a new entry.</p></div>';
+                return;
+            }
+
+            const totalMinutes = filtered.reduce((s, e) => s + (e.minutes || 0), 0);
+
+            wrapper.innerHTML = `
+                <div style="padding:8px 12px;font-size:0.8rem;color:var(--text-secondary);border-bottom:1px solid var(--border)">
+                    ${filtered.length} entries &middot; ${formatDuration(totalMinutes)} total
+                </div>
+                <table>
+                    <thead><tr><th>Date</th><th>Project - Task</th><th>Time</th><th>Duration</th><th>Tags</th><th>Notes</th><th></th></tr></thead>
+                    <tbody>${filtered.map(e => {
+                        const p = getProject(e.projectId);
+                        const pName = p ? p.name : 'Unknown';
+                        return `<tr>
+                            <td>${formatDate(e.date)}</td>
+                            <td>${p ? `<span class="project-dot" style="background:${p.color}"></span>` : ''}${pName}${e.task ? ` - ${e.task}` : ''}</td>
+                            <td>${e.startTime || ''} - ${e.endTime || ''}</td>
+                            <td class="duration-badge">${formatDuration(e.minutes)}</td>
+                            <td>${e.tags.map(t => `<span class="tag">${t}</span>`).join(' ')}</td>
+                            <td style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${(e.notes || '').replace(/"/g, '&quot;')}">${e.notes || ''}</td>
+                            <td class="entry-actions">
+                                <button class="btn-icon" title="Edit" onclick="App.editEntry('${e.id}')">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                                </button>
+                                <button class="btn-icon" title="Delete" onclick="App.deleteEntry('${e.id}')">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                                </button>
+                            </td>
+                        </tr>`;
+                    }).join('')}</tbody>
+                </table>`;
+        };
+
+        // ─── Projects Page ───────────────────────────────────────
+        const renderProjects = () => {
+            const grid = document.getElementById('projectGrid');
+            document.getElementById('projectCount').textContent = `${state.projects.length} project${state.projects.length !== 1 ? 's' : ''}`;
+
+            if (state.projects.length === 0) {
+                grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><h4>No projects yet</h4><p>Create a project to start organizing your time entries.</p></div>';
+                return;
+            }
+
+            grid.innerHTML = state.projects.map(p => {
+                const entryCount = state.entries.filter(e => e.projectId === p.id).length;
+                const totalMinutes = state.entries.filter(e => e.projectId === p.id).reduce((s, e) => s + (e.minutes || 0), 0);
+                return `
+                <div class="project-card">
+                    <div class="project-card-banner" style="background:${p.color}"></div>
+                    <div class="project-card-body">
+                        <h4>${p.name}</h4>
+                        <p>${entryCount} entries &middot; ${formatDuration(totalMinutes)}</p>
+                        <p style="margin-top:4px">${(p.templates || []).length} task template${(p.templates || []).length !== 1 ? 's' : ''}</p>
+                    </div>
+                    <div class="project-card-footer">
+                        <span class="project-card-meta">
+                            <span class="tag" style="background:${p.status === 'active' ? '#dcfce7' : '#fef3c7'};color:${p.status === 'active' ? '#166534' : '#92400e'}">${p.status}</span>
+                            &middot; Created ${formatDate(p.createdAt)}
+                        </span>
+                        <div style="display:flex;gap:4px">
+                            <button class="btn-icon" title="Edit" onclick="App.editProject('${p.id}')">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                            </button>
+                            <button class="btn-icon" title="Delete" onclick="App.deleteProject('${p.id}')">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>`;
+            }).join('');
+        };
+
+        // ─── Week Select Helper ──────────────────────────────────
+        const populateWeekSelect = () => {
+            const sel = document.getElementById('reportWeekSelect');
+            const prev = sel.value;
+            sel.innerHTML = '<option value="">-- Select a week --</option>';
+
+            // Gather all unique dates from entries, find the min/max range
+            const dates = state.entries.map(e => e.date).filter(Boolean).sort();
+            if (dates.length === 0) return;
+
+            const earliest = new Date(dates[0] + 'T00:00:00');
+            const latest = new Date(dates[dates.length - 1] + 'T00:00:00');
+
+            // Start from the Monday of the earliest entry's week
+            const start = getWeekStart(earliest);
+            const end = new Date(latest);
+            end.setDate(end.getDate() + 7); // go one week past latest
+
+            const weeks = [];
+            const cursor = new Date(start);
+            while (cursor <= end) {
+                const weekFrom = new Date(cursor);
+                const weekTo = new Date(cursor);
+                weekTo.setDate(weekTo.getDate() + 6);
+                const fromStr = weekFrom.toISOString().split('T')[0];
+                const toStr = weekTo.toISOString().split('T')[0];
+
+                // Count entries in this week
+                const count = state.entries.filter(e => e.date >= fromStr && e.date <= toStr).length;
+
+                const label = `${formatDate(fromStr)} — ${formatDate(toStr)}` + (count > 0 ? ` (${count} entries)` : '');
+                weeks.push({ value: `${fromStr}|${toStr}`, label, count });
+
+                cursor.setDate(cursor.getDate() + 7);
+            }
+
+            // Show most recent weeks first
+            weeks.reverse();
+            weeks.forEach(w => {
+                sel.innerHTML += `<option value="${w.value}">${w.label}</option>`;
+            });
+
+            if (prev) sel.value = prev;
+        };
+
+        // ─── Reports Page ────────────────────────────────────────
+        const renderReports = () => {
+            populateProjectSelects();
+            const range = document.getElementById('reportRange').value;
+            const projectFilter = document.getElementById('reportProject').value;
+
+            let fromDate, toDate;
+            const now = new Date();
+
+            if (range === 'custom') {
+                fromDate = document.getElementById('reportFrom').value;
+                toDate = document.getElementById('reportTo').value;
+                if (!fromDate || !toDate) {
+                    document.getElementById('reportStats').innerHTML = '<div class="stat-card"><div class="stat-label">Select a date range</div></div>';
+                    return;
+                }
+            } else if (range === 'weekView') {
+                const sel = document.getElementById('reportWeekSelect').value;
+                if (!sel) {
+                    document.getElementById('reportStats').innerHTML = '<div class="stat-card"><div class="stat-label">Select a week</div></div>';
+                    return;
+                }
+                const parts = sel.split('|');
+                fromDate = parts[0];
+                toDate = parts[1];
+            } else {
+                toDate = todayStr();
+                if (range === 'week') fromDate = getWeekStart(now).toISOString().split('T')[0];
+                else if (range === 'month') fromDate = getMonthStart(now).toISOString().split('T')[0];
+                else if (range === 'quarter') fromDate = getQuarterStart(now).toISOString().split('T')[0];
+                else if (range === 'year') fromDate = getYearStart(now).toISOString().split('T')[0];
+            }
+
+            let entries = state.entries.filter(e => e.date >= fromDate && e.date <= toDate);
+            if (projectFilter) entries = entries.filter(e => e.projectId === projectFilter);
+
+            const totalMinutes = entries.reduce((s, e) => s + (e.minutes || 0), 0);
+            const uniqueDays = new Set(entries.map(e => e.date)).size;
+            const avgPerDay = uniqueDays > 0 ? totalMinutes / uniqueDays : 0;
+
+            document.getElementById('reportStats').innerHTML = `
+                <div class="stat-card">
+                    <div class="stat-label">Total Hours</div>
+                    <div class="stat-value">${formatHours(totalMinutes)}h</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Entries</div>
+                    <div class="stat-value">${entries.length}</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Days Worked</div>
+                    <div class="stat-value">${uniqueDays}</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Avg Per Day</div>
+                    <div class="stat-value">${formatHours(avgPerDay)}h</div>
+                </div>
+            `;
+
+            // Project breakdown chart
+            const projectMinutes = {};
+            entries.forEach(e => {
+                const p = getProject(e.projectId);
+                const name = p ? p.name : 'Unknown';
+                projectMinutes[name] = (projectMinutes[name] || 0) + (e.minutes || 0);
+            });
+            const pNames = Object.keys(projectMinutes);
+            const pHours = pNames.map(n => +(projectMinutes[n] / 60).toFixed(1));
+            const pColors = pNames.map(n => {
+                const p = state.projects.find(pr => pr.name === n);
+                return p ? p.color : '#94a3b8';
+            });
+
+            renderChart('reportChartProject', 'doughnut', {
+                labels: pNames.length ? pNames : ['No data'],
+                datasets: [{ data: pHours.length ? pHours : [1], backgroundColor: pColors.length ? pColors : ['#e2e8f0'] }]
+            }, { plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } } } });
+
+            // Task breakdown chart
+            const taskMinutes = {};
+            entries.forEach(e => {
+                const p = getProject(e.projectId);
+                const pName = p ? p.name : 'Unknown';
+                const name = pName + (e.task ? ` - ${e.task}` : '');
+                taskMinutes[name] = (taskMinutes[name] || 0) + (e.minutes || 0);
+            });
+            const tNames = Object.keys(taskMinutes).sort((a, b) => taskMinutes[b] - taskMinutes[a]).slice(0, 10);
+            const tHours = tNames.map(n => +(taskMinutes[n] / 60).toFixed(1));
+
+            renderChart('reportChartTask', 'bar', {
+                labels: tNames.length ? tNames : ['No data'],
+                datasets: [{
+                    label: 'Hours',
+                    data: tHours.length ? tHours : [0],
+                    backgroundColor: 'rgba(79, 70, 229, 0.7)',
+                    borderRadius: 4,
+                }]
+            }, {
+                indexAxis: 'y',
+                plugins: { legend: { display: false } },
+                scales: { x: { beginAtZero: true, title: { display: true, text: 'Hours' } } }
+            });
+
+            // Daily breakdown chart
+            const dailyMap = {};
+            entries.forEach(e => {
+                dailyMap[e.date] = (dailyMap[e.date] || 0) + (e.minutes || 0);
+            });
+            const sortedDays = Object.keys(dailyMap).sort();
+            const dailyHours = sortedDays.map(d => +(dailyMap[d] / 60).toFixed(1));
+
+            renderChart('reportChartDaily', 'bar', {
+                labels: sortedDays.map(formatDayShort),
+                datasets: [{
+                    label: 'Hours',
+                    data: dailyHours,
+                    backgroundColor: 'rgba(79, 70, 229, 0.5)',
+                    borderColor: 'rgba(79, 70, 229, 1)',
+                    borderWidth: 1,
+                    borderRadius: 4,
+                }]
+            }, {
+                plugins: { legend: { display: false } },
+                scales: { y: { beginAtZero: true, title: { display: true, text: 'Hours' } } }
+            });
+
+            // Project-Task hours summary
+            const ptSummary = {};
+            entries.forEach(e => {
+                const p = getProject(e.projectId);
+                const pName = p ? p.name : 'Unknown';
+                const key = pName + (e.task ? ` - ${e.task}` : '');
+                const color = p ? p.color : '#94a3b8';
+                if (!ptSummary[key]) ptSummary[key] = { minutes: 0, color };
+                ptSummary[key].minutes += (e.minutes || 0);
+            });
+            const ptSorted = Object.entries(ptSummary).sort((a, b) => b[1].minutes - a[1].minutes);
+            const summaryEl = document.getElementById('reportProjectTaskSummary');
+            if (ptSorted.length === 0) {
+                summaryEl.innerHTML = '<div class="empty-state"><p>No data for the selected period.</p></div>';
+            } else {
+                summaryEl.innerHTML = `<table>
+                    <thead><tr><th>Project - Task</th><th style="text-align:right">Hours</th></tr></thead>
+                    <tbody>${ptSorted.map(([name, data]) => `<tr>
+                        <td><span class="project-dot" style="background:${data.color}"></span>${name}</td>
+                        <td style="text-align:right" class="duration-badge">${formatDuration(data.minutes)}</td>
+                    </tr>`).join('')}
+                    <tr style="font-weight:700;border-top:2px solid var(--border)">
+                        <td>Total</td>
+                        <td style="text-align:right" class="duration-badge">${formatDuration(totalMinutes)}</td>
+                    </tr></tbody>
+                </table>`;
+            }
+
+            // Detailed table
+            const sorted = [...entries].sort((a, b) => {
+                if (a.date !== b.date) return b.date.localeCompare(a.date);
+                return (b.startTime || '').localeCompare(a.startTime || '');
+            });
+
+            const tableWrapper = document.getElementById('reportTableWrapper');
+            if (sorted.length === 0) {
+                tableWrapper.innerHTML = '<div class="empty-state"><p>No entries for the selected period.</p></div>';
+            } else {
+                tableWrapper.innerHTML = `<table>
+                    <thead><tr><th>Date</th><th>Project - Task</th><th>Time</th><th>Duration</th><th>Tags</th></tr></thead>
+                    <tbody>${sorted.map(e => {
+                        const p = getProject(e.projectId);
+                        const pName = p ? p.name : 'Unknown';
+                        return `<tr>
+                            <td>${formatDate(e.date)}</td>
+                            <td>${p ? `<span class="project-dot" style="background:${p.color}"></span>` : ''}${pName}${e.task ? ` - ${e.task}` : ''}</td>
+                            <td>${e.startTime || ''} - ${e.endTime || ''}</td>
+                            <td class="duration-badge">${formatDuration(e.minutes)}</td>
+                            <td>${e.tags.map(t => `<span class="tag">${t}</span>`).join(' ')}</td>
+                        </tr>`;
+                    }).join('')}</tbody>
+                </table>`;
+            }
+        };
+
+        // ─── Week Planner ────────────────────────────────────────
+        let wkWeekStart = getWeekStart(new Date());
+        const WK_START_HOUR = 6;
+        const WK_END_HOUR = 20;
+        const WK_SLOT_MINUTES = 30;
+        const WK_SLOT_HEIGHT = 24; // half of 48px cell height
+        let wkDragState = null; // for selection-drag
+        let wkEntryDrag = null; // for entry drag-move
+        let wkContextEntry = null; // for right-click context menu
+        let wkClipboard = null; // for copy
+
+        const wkDateStr = (d) => {
+            const dt = new Date(d);
+            return dt.toISOString().split('T')[0];
+        };
+
+        const wkGetDays = () => {
+            const days = [];
+            for (let i = 0; i < 7; i++) {
+                const d = new Date(wkWeekStart);
+                d.setDate(d.getDate() + i);
+                days.push(wkDateStr(d));
+            }
+            return days;
+        };
+
+        const wkSlotToTime = (slot) => {
+            const totalMin = WK_START_HOUR * 60 + slot * WK_SLOT_MINUTES;
+            const h = Math.floor(totalMin / 60);
+            const m = totalMin % 60;
+            return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+        };
+
+        const wkTimeToSlot = (timeStr) => {
+            const [h, m] = timeStr.split(':').map(Number);
+            return Math.round((h * 60 + m - WK_START_HOUR * 60) / WK_SLOT_MINUTES);
+        };
+
+        const wkTimeToPixel = (timeStr) => {
+            const [h, m] = timeStr.split(':').map(Number);
+            const minFromStart = h * 60 + m - WK_START_HOUR * 60;
+            return Math.max(0, (minFromStart / WK_SLOT_MINUTES) * WK_SLOT_HEIGHT);
+        };
+
+        const renderWeekPlanner = () => {
+            const days = wkGetDays();
+            const today = todayStr();
+            const grid = document.getElementById('wkGrid');
+            const projectFilter = document.getElementById('wkProjectFilter').value;
+
+            // Populate project filter
+            const pfEl = document.getElementById('wkProjectFilter');
+            const pfVal = pfEl.value;
+            const activeProjects = state.projects.filter(p => p.status !== 'archived');
+            pfEl.innerHTML = '<option value="">All Projects</option>';
+            activeProjects.forEach(p => { pfEl.innerHTML += `<option value="${p.id}">${p.name}</option>`; });
+            pfEl.value = pfVal;
+
+            // Week label
+            const endDate = new Date(wkWeekStart);
+            endDate.setDate(endDate.getDate() + 6);
+            document.getElementById('wkLabel').textContent = `${formatDate(wkDateStr(wkWeekStart))} — ${formatDate(wkDateStr(endDate))}`;
+
+            const totalSlots = (WK_END_HOUR - WK_START_HOUR) * (60 / WK_SLOT_MINUTES);
+
+            // Build grid HTML
+            let html = '';
+
+            // Header row
+            html += '<div class="wk-header"></div>'; // top-left corner
+            days.forEach(d => {
+                const isToday = d === today;
+                const dayName = new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short' });
+                const dayNum = new Date(d + 'T00:00:00').getDate();
+                html += `<div class="wk-header${isToday ? ' today-col' : ''}">${dayName}<br>${dayNum}</div>`;
+            });
+
+            // Time rows
+            for (let slot = 0; slot < totalSlots; slot++) {
+                const time = wkSlotToTime(slot);
+                const isHour = slot % 2 === 0;
+                // Time label column
+                html += `<div class="wk-time-label">${isHour ? `<span>${time}</span>` : ''}</div>`;
+                // Day cells
+                days.forEach((d, di) => {
+                    const isToday = d === today;
+                    html += `<div class="wk-cell${isToday ? ' today-col' : ''}" data-day="${di}" data-slot="${slot}" data-date="${d}"></div>`;
+                });
+            }
+
+            // Footer row: daily totals
+            html += '<div class="wk-day-total" style="font-size:0.65rem;color:var(--text-secondary)">Total</div>';
+            days.forEach((d, di) => {
+                const isToday = d === today;
+                let dayEntries = state.entries.filter(e => e.date === d);
+                if (projectFilter) dayEntries = dayEntries.filter(e => e.projectId === projectFilter);
+                const totalMin = dayEntries.reduce((s, e) => s + (e.minutes || 0), 0);
+                html += `<div class="wk-day-total${isToday ? ' today-col' : ''}" data-day-total="${di}">${formatDuration(totalMin)}</div>`;
+            });
+
+            grid.innerHTML = html;
+
+            // Place entries on grid
+            let entries = state.entries.filter(e => days.includes(e.date));
+            if (projectFilter) entries = entries.filter(e => e.projectId === projectFilter);
+
+            entries.forEach(e => {
+                if (!e.startTime || !e.endTime) return;
+                const di = days.indexOf(e.date);
+                if (di < 0) return;
+
+                const topPx = wkTimeToPixel(e.startTime);
+                const bottomPx = wkTimeToPixel(e.endTime);
+                const heightPx = Math.max(bottomPx - topPx, WK_SLOT_HEIGHT);
+
+                const p = getProject(e.projectId);
+                const color = p ? p.color : '#94a3b8';
+
+                // Find the first cell of this day column to position relative to
+                const firstCell = grid.querySelector(`.wk-cell[data-day="${di}"][data-slot="0"]`);
+                if (!firstCell) return;
+
+                const entryEl = document.createElement('div');
+                entryEl.className = 'wk-entry';
+                entryEl.style.backgroundColor = color;
+                entryEl.style.top = topPx + 'px';
+                entryEl.style.height = heightPx + 'px';
+                entryEl.dataset.entryId = e.id;
+                entryEl.draggable = true;
+                entryEl.innerHTML = `
+                    <span class="wk-entry-title">${p ? p.name : 'Unknown'}${e.task ? ` - ${e.task}` : ''}</span>
+                    ${heightPx >= 32 ? `<span class="wk-entry-time">${e.startTime}–${e.endTime}</span>` : ''}
+                    <div class="wk-entry-actions">
+                        <button title="Copy" data-action="copy" data-id="${e.id}">&#10697;</button>
+                        <button title="Edit" data-action="edit" data-id="${e.id}">&#9998;</button>
+                    </div>
+                `;
+
+                // Append to the first cell (we use position absolute relative to column)
+                firstCell.appendChild(entryEl);
+            });
+
+            // Attach cell event listeners
+            wkAttachCellListeners(grid, days);
+        };
+
+        const wkAttachCellListeners = (grid, days) => {
+            const cells = grid.querySelectorAll('.wk-cell');
+
+            // --- Selection-drag to create entry ---
+            cells.forEach(cell => {
+                cell.addEventListener('mousedown', (e) => {
+                    if (e.button !== 0) return;
+                    // Ignore if clicking on an entry
+                    if (e.target.closest('.wk-entry')) return;
+                    e.preventDefault();
+                    const di = parseInt(cell.dataset.day);
+                    const slot = parseInt(cell.dataset.slot);
+                    wkDragState = { dayIdx: di, startSlot: slot, endSlot: slot, date: cell.dataset.date };
+                    cell.classList.add('wk-selecting');
+                });
+
+                cell.addEventListener('mouseenter', () => {
+                    if (!wkDragState) return;
+                    const di = parseInt(cell.dataset.day);
+                    if (di !== wkDragState.dayIdx) return;
+                    const slot = parseInt(cell.dataset.slot);
+                    wkDragState.endSlot = slot;
+                    // Highlight selection
+                    grid.querySelectorAll('.wk-cell.wk-selecting').forEach(c => c.classList.remove('wk-selecting'));
+                    const minSlot = Math.min(wkDragState.startSlot, wkDragState.endSlot);
+                    const maxSlot = Math.max(wkDragState.startSlot, wkDragState.endSlot);
+                    for (let s = minSlot; s <= maxSlot; s++) {
+                        const c = grid.querySelector(`.wk-cell[data-day="${di}"][data-slot="${s}"]`);
+                        if (c) c.classList.add('wk-selecting');
+                    }
+                });
+            });
+
+            // --- Entry drag-and-drop ---
+            grid.querySelectorAll('.wk-entry').forEach(entryEl => {
+                entryEl.addEventListener('dragstart', (e) => {
+                    const id = entryEl.dataset.entryId;
+                    e.dataTransfer.setData('text/plain', id);
+                    e.dataTransfer.effectAllowed = 'move';
+                    entryEl.classList.add('dragging');
+                    wkEntryDrag = { id, origEl: entryEl };
+                });
+                entryEl.addEventListener('dragend', () => {
+                    entryEl.classList.remove('dragging');
+                    grid.querySelectorAll('.wk-drop-ghost').forEach(g => g.remove());
+                    wkEntryDrag = null;
+                });
+
+                // Action buttons on entry
+                entryEl.querySelectorAll('.wk-entry-actions button').forEach(btn => {
+                    btn.addEventListener('click', (ev) => {
+                        ev.stopPropagation();
+                        const action = btn.dataset.action;
+                        const id = btn.dataset.id;
+                        if (action === 'edit') editEntry(id);
+                        else if (action === 'copy') wkStartCopy(id);
+                    });
+                });
+
+                // Right-click context menu
+                entryEl.addEventListener('contextmenu', (ev) => {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    wkContextEntry = entryEl.dataset.entryId;
+                    wkShowContextMenu(ev.clientX, ev.clientY);
+                });
+            });
+
+            // --- Drop targets ---
+            cells.forEach(cell => {
+                cell.addEventListener('dragover', (e) => {
+                    if (!wkEntryDrag) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    // Show ghost
+                    const entry = state.entries.find(en => en.id === wkEntryDrag.id);
+                    if (!entry) return;
+                    grid.querySelectorAll('.wk-drop-ghost').forEach(g => g.remove());
+                    const di = parseInt(cell.dataset.day);
+                    const slot = parseInt(cell.dataset.slot);
+                    const durationSlots = Math.max(1, Math.round((entry.minutes || 30) / WK_SLOT_MINUTES));
+                    const ghost = document.createElement('div');
+                    ghost.className = 'wk-drop-ghost';
+                    ghost.style.top = (slot * WK_SLOT_HEIGHT) + 'px';
+                    ghost.style.height = (durationSlots * WK_SLOT_HEIGHT) + 'px';
+                    const firstCell = grid.querySelector(`.wk-cell[data-day="${di}"][data-slot="0"]`);
+                    if (firstCell) firstCell.appendChild(ghost);
+                });
+
+                cell.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    if (!wkEntryDrag) return;
+                    const entryId = e.dataTransfer.getData('text/plain');
+                    const entry = state.entries.find(en => en.id === entryId);
+                    if (!entry) return;
+                    const di = parseInt(cell.dataset.day);
+                    const slot = parseInt(cell.dataset.slot);
+                    const newDate = cell.dataset.date;
+                    const newStart = wkSlotToTime(slot);
+                    const duration = entry.minutes || 30;
+                    const endMinutes = WK_START_HOUR * 60 + slot * WK_SLOT_MINUTES + duration;
+                    const newEnd = `${String(Math.floor(endMinutes / 60)).padStart(2, '0')}:${String(endMinutes % 60).padStart(2, '0')}`;
+
+                    entry.date = newDate;
+                    entry.startTime = newStart;
+                    entry.endTime = newEnd;
+                    entry.minutes = duration;
+                    save();
+                    toast('Entry moved.', 'success');
+                    renderWeekPlanner();
+                });
+
+                cell.addEventListener('dragleave', () => {
+                    // Ghosts cleaned up elsewhere
+                });
+            });
+        };
+
+        const wkHandleMouseUp = () => {
+            if (!wkDragState) return;
+            const { dayIdx, startSlot, endSlot, date } = wkDragState;
+            const minSlot = Math.min(startSlot, endSlot);
+            const maxSlot = Math.max(startSlot, endSlot);
+            const startTime = wkSlotToTime(minSlot);
+            const endTime = wkSlotToTime(maxSlot + 1);
+
+            wkDragState = null;
+            document.querySelectorAll('.wk-cell.wk-selecting').forEach(c => c.classList.remove('wk-selecting'));
+
+            // Open entry modal pre-filled
+            openEntryModal(null);
+            document.getElementById('entryDate').value = date;
+            document.getElementById('entryStart').value = startTime;
+            document.getElementById('entryEnd').value = endTime;
+        };
+
+        const wkStartCopy = (entryId) => {
+            wkClipboard = entryId;
+            toast('Entry copied. Click a time slot to paste, or use Ctrl+V on a cell.', 'success');
+            // Listen for next cell click to paste
+            const handler = (e) => {
+                const cell = e.target.closest('.wk-cell');
+                if (!cell || !wkClipboard) {
+                    document.removeEventListener('click', handler, true);
+                    wkClipboard = null;
+                    return;
+                }
+                e.stopPropagation();
+                e.preventDefault();
+                document.removeEventListener('click', handler, true);
+                wkPasteEntry(cell.dataset.date, parseInt(cell.dataset.slot));
+            };
+            // Use capturing to intercept before other handlers
+            setTimeout(() => document.addEventListener('click', handler, true), 50);
+        };
+
+        const wkPasteEntry = (date, slot) => {
+            if (!wkClipboard) return;
+            const src = state.entries.find(e => e.id === wkClipboard);
+            if (!src) { wkClipboard = null; return; }
+            const newStart = wkSlotToTime(slot);
+            const duration = src.minutes || 30;
+            const endMin = WK_START_HOUR * 60 + slot * WK_SLOT_MINUTES + duration;
+            const newEnd = `${String(Math.floor(endMin / 60)).padStart(2, '0')}:${String(endMin % 60).padStart(2, '0')}`;
+            const newEntry = {
+                id: uid(),
+                projectId: src.projectId,
+                task: src.task,
+                date: date,
+                startTime: newStart,
+                endTime: newEnd,
+                minutes: duration,
+                tags: [...(src.tags || [])],
+                notes: src.notes || '',
+            };
+            state.entries.push(newEntry);
+            save();
+            wkClipboard = null;
+            toast('Entry pasted.', 'success');
+            renderWeekPlanner();
+        };
+
+        const wkShowContextMenu = (x, y) => {
+            const menu = document.getElementById('wkContextMenu');
+            menu.style.left = x + 'px';
+            menu.style.top = y + 'px';
+            menu.classList.add('open');
+        };
+
+        const wkHideContextMenu = () => {
+            document.getElementById('wkContextMenu').classList.remove('open');
+            wkContextEntry = null;
+        };
+
+        // ─── Entry Modal ─────────────────────────────────────────
+        const openEntryModal = (entry = null) => {
+            populateProjectSelects();
+            const isEdit = !!entry;
+            document.getElementById('entryModalTitle').textContent = isEdit ? 'Edit Time Entry' : 'New Time Entry';
+            document.getElementById('entryId').value = isEdit ? entry.id : '';
+            document.getElementById('entryProject').value = isEdit ? entry.projectId : (state.projects[0]?.id || '');
+            document.getElementById('entryDate').value = isEdit ? entry.date : todayStr();
+            document.getElementById('entryStart').value = isEdit ? entry.startTime : '09:00';
+            document.getElementById('entryEnd').value = isEdit ? entry.endTime : '10:00';
+            document.getElementById('entryNotes').value = isEdit ? (entry.notes || '') : '';
+            document.getElementById('entryCustomTask').value = '';
+
+            // Populate tasks from project template
+            updateEntryTasks(isEdit ? entry.projectId : (state.projects[0]?.id || ''));
+            if (isEdit && entry.task) {
+                const taskSelect = document.getElementById('entryTask');
+                const taskOption = Array.from(taskSelect.options).find(o => o.value === entry.task);
+                if (taskOption) {
+                    taskSelect.value = entry.task;
+                } else {
+                    taskSelect.value = '';
+                    document.getElementById('entryCustomTask').value = entry.task;
+                }
+            }
+
+            // Tags
+            currentTags = isEdit ? [...(entry.tags || [])] : [];
+            renderEntryTags();
+
+            openModal('entryModal');
+        };
+
+        const updateEntryTasks = (projectId) => {
+            const taskSelect = document.getElementById('entryTask');
+            taskSelect.innerHTML = '<option value="">-- Select or type custom --</option>';
+            const project = getProject(projectId);
+            if (project && project.templates) {
+                project.templates.forEach(t => {
+                    taskSelect.innerHTML += `<option value="${t.name}">${t.name}</option>`;
+                });
+            }
+        };
+
+        const renderEntryTags = () => {
+            const wrapper = document.getElementById('entryTagsWrapper');
+            const input = document.getElementById('entryTagsInput');
+            // Remove existing tags
+            wrapper.querySelectorAll('.tag').forEach(t => t.remove());
+            currentTags.forEach((tag, i) => {
+                const span = document.createElement('span');
+                span.className = 'tag tag-removable';
+                span.innerHTML = `${tag}<span class="tag-remove" data-idx="${i}">&times;</span>`;
+                wrapper.insertBefore(span, input);
+            });
+        };
+
+        const saveEntry = () => {
+            const id = document.getElementById('entryId').value;
+            const projectId = document.getElementById('entryProject').value;
+            const taskSelect = document.getElementById('entryTask').value;
+            const customTask = document.getElementById('entryCustomTask').value.trim();
+            const task = customTask || taskSelect;
+            const date = document.getElementById('entryDate').value;
+            const startTime = document.getElementById('entryStart').value;
+            const endTime = document.getElementById('entryEnd').value;
+            const notes = document.getElementById('entryNotes').value.trim();
+
+            if (!projectId) { toast('Please select a project.', 'warning'); return; }
+            if (!date) { toast('Please select a date.', 'warning'); return; }
+            if (!startTime || !endTime) { toast('Please enter start and end times.', 'warning'); return; }
+
+            const minutes = calcMinutes(startTime, endTime);
+            if (minutes <= 0) { toast('End time must be after start time.', 'warning'); return; }
+
+            // Apply default tags from template if selecting a template task
+            let tags = [...currentTags];
+            if (taskSelect && !customTask) {
+                const project = getProject(projectId);
+                if (project) {
+                    const tmpl = (project.templates || []).find(t => t.name === taskSelect);
+                    if (tmpl && tmpl.tags) {
+                        tmpl.tags.forEach(t => { if (!tags.includes(t)) tags.push(t); });
+                    }
+                }
+            }
+
+            const entry = { id: id || uid(), projectId, task, date, startTime, endTime, minutes, tags, notes };
+
+            if (id) {
+                const idx = state.entries.findIndex(e => e.id === id);
+                if (idx >= 0) state.entries[idx] = entry;
+            } else {
+                state.entries.push(entry);
+            }
+
+            save();
+            closeModal('entryModal');
+            toast(id ? 'Entry updated.' : 'Entry created.', 'success');
+
+            // Refresh current page
+            const activePage = document.querySelector('.page.active')?.id?.replace('page-', '');
+            if (activePage) navigateTo(activePage);
+        };
+
+        const editEntry = (id) => {
+            const entry = state.entries.find(e => e.id === id);
+            if (entry) openEntryModal(entry);
+        };
+
+        const deleteEntry = async (id) => {
+            const ok = await confirm('Delete Entry', 'Are you sure you want to delete this time entry?');
+            if (!ok) return;
+            state.entries = state.entries.filter(e => e.id !== id);
+            save();
+            toast('Entry deleted.', 'success');
+            const activePage = document.querySelector('.page.active')?.id?.replace('page-', '');
+            if (activePage) navigateTo(activePage);
+        };
+
+        // ─── Project Modal ───────────────────────────────────────
+        const openProjectModal = (project = null) => {
+            const isEdit = !!project;
+            document.getElementById('projectModalTitle').textContent = isEdit ? 'Edit Project' : 'New Project';
+            document.getElementById('projectId').value = isEdit ? project.id : '';
+            document.getElementById('projectName').value = isEdit ? project.name : '';
+            document.getElementById('projectColor').value = isEdit ? project.color : defaultColors[state.projects.length % defaultColors.length];
+            document.getElementById('projectColorHex').textContent = isEdit ? project.color : defaultColors[state.projects.length % defaultColors.length];
+            document.getElementById('projectStatus').value = isEdit ? (project.status || 'active') : 'active';
+
+            const defaultTemplates = [
+                { name: 'TechnicalLeadership', tags: [], order: 0 },
+                { name: 'SWPM', tags: [], order: 1 },
+                { name: '1.0 Planning', tags: [], order: 2 },
+                { name: '1.1 Requirements', tags: [], order: 3 },
+                { name: '2.0 Architecture', tags: [], order: 4 },
+                { name: '2.1 Design', tags: [], order: 5 },
+                { name: '3.0 Software Development', tags: [], order: 6 },
+                { name: '3.1 System Commissioning', tags: [], order: 7 },
+                { name: '4.0 System Setup', tags: [], order: 8 },
+                { name: '4.1 System Test', tags: [], order: 9 },
+                { name: '5.0 FAT', tags: [], order: 10 },
+                { name: '5.1 SAT', tags: [], order: 11 },
+            ];
+            tempTemplates = isEdit ? JSON.parse(JSON.stringify(project.templates || [])) : JSON.parse(JSON.stringify(defaultTemplates));
+            renderTemplateList();
+
+            openModal('projectModal');
+        };
+
+        const renderTemplateList = () => {
+            const list = document.getElementById('templateList');
+            if (tempTemplates.length === 0) {
+                list.innerHTML = '<li style="font-size:0.8rem;color:var(--text-secondary);padding:8px;">No task templates yet.</li>';
+                return;
+            }
+            list.innerHTML = tempTemplates.map((t, i) => `
+                <li class="template-item">
+                    <span class="drag-handle">&#x2630;</span>
+                    <span class="template-name">${t.name} ${t.tags && t.tags.length ? `<span style="color:var(--text-secondary);font-size:0.75rem">(${t.tags.join(', ')})</span>` : ''}</span>
+                    <button class="btn-icon" title="Move up" onclick="App.moveTemplate(${i}, -1)">&#9650;</button>
+                    <button class="btn-icon" title="Move down" onclick="App.moveTemplate(${i}, 1)">&#9660;</button>
+                    <button class="btn-icon" title="Remove" onclick="App.removeTemplate(${i})">&times;</button>
+                </li>
+            `).join('');
+        };
+
+        const addTemplate = () => {
+            const name = document.getElementById('newTemplateName').value.trim();
+            if (!name) { toast('Enter a task name.', 'warning'); return; }
+            const tagsStr = document.getElementById('newTemplateTags').value.trim();
+            const tags = tagsStr ? tagsStr.split(',').map(t => t.trim()).filter(Boolean) : [];
+            tempTemplates.push({ name, tags, order: tempTemplates.length });
+            document.getElementById('newTemplateName').value = '';
+            document.getElementById('newTemplateTags').value = '';
+            renderTemplateList();
+        };
+
+        const removeTemplate = (idx) => {
+            tempTemplates.splice(idx, 1);
+            renderTemplateList();
+        };
+
+        const moveTemplate = (idx, direction) => {
+            const newIdx = idx + direction;
+            if (newIdx < 0 || newIdx >= tempTemplates.length) return;
+            [tempTemplates[idx], tempTemplates[newIdx]] = [tempTemplates[newIdx], tempTemplates[idx]];
+            renderTemplateList();
+        };
+
+        const saveProject = () => {
+            const id = document.getElementById('projectId').value;
+            const name = document.getElementById('projectName').value.trim();
+            const color = document.getElementById('projectColor').value;
+            const status = document.getElementById('projectStatus').value;
+
+            if (!name) { toast('Enter a project name.', 'warning'); return; }
+
+            const project = {
+                id: id || uid(),
+                name,
+                color,
+                status,
+                templates: tempTemplates.map((t, i) => ({ ...t, order: i })),
+                createdAt: id ? (getProject(id)?.createdAt || todayStr()) : todayStr(),
+            };
+
+            if (id) {
+                const idx = state.projects.findIndex(p => p.id === id);
+                if (idx >= 0) state.projects[idx] = project;
+            } else {
+                state.projects.push(project);
+            }
+
+            save();
+            closeModal('projectModal');
+            toast(id ? 'Project updated.' : 'Project created.', 'success');
+            populateProjectSelects();
+            renderProjects();
+        };
+
+        const editProject = (id) => {
+            const project = state.projects.find(p => p.id === id);
+            if (project) openProjectModal(project);
+        };
+
+        const deleteProject = async (id) => {
+            const project = getProject(id);
+            const entryCount = state.entries.filter(e => e.projectId === id).length;
+            const ok = await confirm(
+                'Delete Project',
+                `Delete "${project?.name}"? ${entryCount > 0 ? `This will also remove ${entryCount} associated time entries.` : ''}`
+            );
+            if (!ok) return;
+            state.projects = state.projects.filter(p => p.id !== id);
+            state.entries = state.entries.filter(e => e.projectId !== id);
+            save();
+            toast('Project deleted.', 'success');
+            populateProjectSelects();
+            renderProjects();
+        };
+
+        // ─── Data Import/Export ──────────────────────────────────
+        const exportData = () => {
+            const json = JSON.stringify(state, null, 2);
+            const blob = new Blob([json], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `time-tracker-export-${todayStr()}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            toast('Data exported successfully.', 'success');
+        };
+
+        const importData = (file) => {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (data.projects && Array.isArray(data.projects) && data.entries && Array.isArray(data.entries)) {
+                        state.projects = data.projects;
+                        state.entries = data.entries;
+                        save();
+                        toast('Data imported successfully.', 'success');
+                        populateProjectSelects();
+                        const activePage = document.querySelector('.page.active')?.id?.replace('page-', '');
+                        if (activePage) navigateTo(activePage);
+                    } else {
+                        toast('Invalid data format.', 'error');
+                    }
+                } catch (err) {
+                    toast('Failed to parse JSON file.', 'error');
+                }
+            };
+            reader.readAsText(file);
+        };
+
+        const clearAllData = async () => {
+            const ok = await confirm('Clear All Data', 'This will permanently delete ALL projects and time entries. This cannot be undone.');
+            if (!ok) return;
+            state.projects = [];
+            state.entries = [];
+            save();
+            toast('All data cleared.', 'success');
+            populateProjectSelects();
+            const activePage = document.querySelector('.page.active')?.id?.replace('page-', '');
+            if (activePage) navigateTo(activePage);
+        };
+
+        // ─── Export Report ───────────────────────────────────────
+        const exportReport = () => {
+            const range = document.getElementById('reportRange').value;
+            const projectFilter = document.getElementById('reportProject').value;
+            let fromDate, toDate;
+            const now = new Date();
+
+            if (range === 'custom') {
+                fromDate = document.getElementById('reportFrom').value;
+                toDate = document.getElementById('reportTo').value;
+            } else if (range === 'weekView') {
+                const sel = document.getElementById('reportWeekSelect').value;
+                if (!sel) return;
+                const parts = sel.split('|');
+                fromDate = parts[0];
+                toDate = parts[1];
+            } else {
+                toDate = todayStr();
+                if (range === 'week') fromDate = getWeekStart(now).toISOString().split('T')[0];
+                else if (range === 'month') fromDate = getMonthStart(now).toISOString().split('T')[0];
+                else if (range === 'quarter') fromDate = getQuarterStart(now).toISOString().split('T')[0];
+                else if (range === 'year') fromDate = getYearStart(now).toISOString().split('T')[0];
+            }
+
+            let entries = state.entries.filter(e => e.date >= fromDate && e.date <= toDate);
+            if (projectFilter) entries = entries.filter(e => e.projectId === projectFilter);
+
+            const reportData = {
+                range: { from: fromDate, to: toDate },
+                totalHours: +(entries.reduce((s, e) => s + (e.minutes || 0), 0) / 60).toFixed(2),
+                entries: entries.map(e => {
+                    const p = getProject(e.projectId);
+                    return { ...e, projectName: p ? p.name : 'Unknown' };
+                }),
+            };
+
+            const json = JSON.stringify(reportData, null, 2);
+            const blob = new Blob([json], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `time-tracker-report-${fromDate}-to-${toDate}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            toast('Report exported.', 'success');
+        };
+
+        // ─── Initialize ─────────────────────────────────────────
+        const init = () => {
+            load();
+            populateProjectSelects();
+            renderDashboard();
+
+            // Navigation
+            document.querySelectorAll('.nav-item').forEach(item => {
+                item.addEventListener('click', () => navigateTo(item.dataset.page));
+            });
+
+            // Mobile menu
+            document.getElementById('menuToggle').addEventListener('click', () => {
+                document.getElementById('sidebar').classList.toggle('open');
+                document.getElementById('sidebarOverlay').classList.toggle('open');
+            });
+            document.getElementById('sidebarOverlay').addEventListener('click', () => {
+                document.getElementById('sidebar').classList.remove('open');
+                document.getElementById('sidebarOverlay').classList.remove('open');
+            });
+
+            // New entry button
+            document.getElementById('newEntryBtn').addEventListener('click', () => openEntryModal());
+            document.getElementById('saveEntryBtn').addEventListener('click', saveEntry);
+
+            // Project change in entry modal -> update tasks
+            document.getElementById('entryProject').addEventListener('change', (e) => {
+                updateEntryTasks(e.target.value);
+                // Apply default tags from template
+                const project = getProject(e.target.value);
+                if (project && project.templates && project.templates.length > 0) {
+                    // Auto-select first task
+                    document.getElementById('entryTask').value = project.templates[0].name;
+                }
+            });
+
+            // Task select -> apply default tags
+            document.getElementById('entryTask').addEventListener('change', (e) => {
+                const projectId = document.getElementById('entryProject').value;
+                const project = getProject(projectId);
+                if (project && e.target.value) {
+                    const tmpl = (project.templates || []).find(t => t.name === e.target.value);
+                    if (tmpl && tmpl.tags) {
+                        tmpl.tags.forEach(t => { if (!currentTags.includes(t)) currentTags.push(t); });
+                        renderEntryTags();
+                    }
+                }
+            });
+
+            // Tags input
+            document.getElementById('entryTagsInput').addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ',') {
+                    e.preventDefault();
+                    const val = e.target.value.trim().replace(/,/g, '');
+                    if (val && !currentTags.includes(val)) {
+                        currentTags.push(val);
+                        renderEntryTags();
+                    }
+                    e.target.value = '';
+                }
+            });
+
+            // Tag removal (delegated)
+            document.getElementById('entryTagsWrapper').addEventListener('click', (e) => {
+                if (e.target.classList.contains('tag-remove')) {
+                    const idx = parseInt(e.target.dataset.idx);
+                    currentTags.splice(idx, 1);
+                    renderEntryTags();
+                }
+            });
+
+            // New project button
+            document.getElementById('newProjectBtn').addEventListener('click', () => openProjectModal());
+            document.getElementById('saveProjectBtn').addEventListener('click', saveProject);
+            document.getElementById('addTemplateBtn').addEventListener('click', addTemplate);
+
+            // Color picker sync
+            document.getElementById('projectColor').addEventListener('input', (e) => {
+                document.getElementById('projectColorHex').textContent = e.target.value;
+            });
+
+            // Template name enter key
+            document.getElementById('newTemplateName').addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') { e.preventDefault(); addTemplate(); }
+            });
+
+            // Week Planner controls
+            document.getElementById('wkPrev').addEventListener('click', () => {
+                wkWeekStart.setDate(wkWeekStart.getDate() - 7);
+                renderWeekPlanner();
+            });
+            document.getElementById('wkNext').addEventListener('click', () => {
+                wkWeekStart.setDate(wkWeekStart.getDate() + 7);
+                renderWeekPlanner();
+            });
+            document.getElementById('wkToday').addEventListener('click', () => {
+                wkWeekStart = getWeekStart(new Date());
+                renderWeekPlanner();
+            });
+            document.getElementById('wkProjectFilter').addEventListener('change', renderWeekPlanner);
+            document.addEventListener('mouseup', wkHandleMouseUp);
+
+            // Context menu handlers
+            document.getElementById('ctxEdit').addEventListener('click', () => {
+                if (wkContextEntry) editEntry(wkContextEntry);
+                wkHideContextMenu();
+            });
+            document.getElementById('ctxCopy').addEventListener('click', () => {
+                if (wkContextEntry) wkStartCopy(wkContextEntry);
+                wkHideContextMenu();
+            });
+            document.getElementById('ctxCopyToTomorrow').addEventListener('click', () => {
+                if (wkContextEntry) {
+                    const src = state.entries.find(e => e.id === wkContextEntry);
+                    if (src) {
+                        const nextDay = new Date(src.date + 'T00:00:00');
+                        nextDay.setDate(nextDay.getDate() + 1);
+                        const newEntry = {
+                            id: uid(),
+                            projectId: src.projectId,
+                            task: src.task,
+                            date: nextDay.toISOString().split('T')[0],
+                            startTime: src.startTime,
+                            endTime: src.endTime,
+                            minutes: src.minutes,
+                            tags: [...(src.tags || [])],
+                            notes: src.notes || '',
+                        };
+                        state.entries.push(newEntry);
+                        save();
+                        toast('Entry copied to next day.', 'success');
+                        renderWeekPlanner();
+                    }
+                }
+                wkHideContextMenu();
+            });
+            document.getElementById('ctxDelete').addEventListener('click', async () => {
+                if (wkContextEntry) {
+                    wkHideContextMenu();
+                    await deleteEntry(wkContextEntry);
+                    renderWeekPlanner();
+                } else {
+                    wkHideContextMenu();
+                }
+            });
+
+            // Close context menu on click elsewhere
+            document.addEventListener('click', (e) => {
+                if (!e.target.closest('.wk-context-menu')) wkHideContextMenu();
+            });
+
+            // Entries filters
+            ['filterDateFrom', 'filterDateTo', 'filterProject', 'filterSearch'].forEach(id => {
+                document.getElementById(id).addEventListener('input', renderEntries);
+                document.getElementById(id).addEventListener('change', renderEntries);
+            });
+            document.getElementById('clearFiltersBtn').addEventListener('click', () => {
+                document.getElementById('filterDateFrom').value = '';
+                document.getElementById('filterDateTo').value = '';
+                document.getElementById('filterProject').value = '';
+                document.getElementById('filterSearch').value = '';
+                renderEntries();
+            });
+
+            // Reports
+            document.getElementById('reportRange').addEventListener('change', (e) => {
+                const val = e.target.value;
+                const isCustom = val === 'custom';
+                const isWeekView = val === 'weekView';
+                document.getElementById('reportFrom').style.display = isCustom ? '' : 'none';
+                document.getElementById('reportTo').style.display = isCustom ? '' : 'none';
+                document.getElementById('reportWeekSelect').style.display = isWeekView ? '' : 'none';
+                if (isWeekView) {
+                    populateWeekSelect();
+                } else if (!isCustom) {
+                    renderReports();
+                }
+            });
+            document.getElementById('reportWeekSelect').addEventListener('change', renderReports);
+            document.getElementById('reportProject').addEventListener('change', renderReports);
+            document.getElementById('generateReportBtn').addEventListener('click', renderReports);
+            document.getElementById('exportReportBtn').addEventListener('click', exportReport);
+
+            // Settings
+            document.getElementById('exportDataBtn').addEventListener('click', exportData);
+            document.getElementById('importDataBtn').addEventListener('click', () => {
+                document.getElementById('importFileInput').click();
+            });
+            document.getElementById('importFileInput').addEventListener('change', (e) => {
+                if (e.target.files[0]) importData(e.target.files[0]);
+                e.target.value = '';
+            });
+            document.getElementById('clearAllDataBtn').addEventListener('click', clearAllData);
+
+            // Close modals on overlay click
+            document.querySelectorAll('.modal-overlay').forEach(overlay => {
+                overlay.addEventListener('click', (e) => {
+                    if (e.target === overlay && overlay.id !== 'confirmModal') {
+                        closeModal(overlay.id);
+                    }
+                });
+            });
+
+            // Keyboard shortcut: Escape to close modals
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    document.querySelectorAll('.modal-overlay.open').forEach(m => closeModal(m.id));
+                }
+            });
+        };
+
+        // ─── Public API ──────────────────────────────────────────
+        return {
+            init,
+            navigateTo,
+            closeModal,
+            editEntry,
+            deleteEntry,
+            editProject,
+            deleteProject,
+            removeTemplate,
+            moveTemplate,
+        };
+    })();
+
+    // Boot
+    document.addEventListener('DOMContentLoaded', App.init);
+
+    // Register service worker
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('sw.js').catch(() => {
+                // Service worker registration failed - app still works without it
+            });
+        });
+    }
+    </script>
+</body>
+</html>

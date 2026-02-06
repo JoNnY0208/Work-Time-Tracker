@@ -1,0 +1,19 @@
+{
+    "name": "time-tracker",
+    "version": "1.2.0",
+    "description": "A local time tracking application for managing projects and time entries.",
+    "main": "main.js",
+    "scripts": {
+        "start": "electron .",
+        "build-win": "electron-packager . TimeTracker --platform=win32 --arch=x64 --icon=icon.png --out=dist --overwrite",
+        "build-mac": "electron-packager . TimeTracker --platform=darwin --arch=x64 --icon=icon.png --out=dist --overwrite",
+        "build-linux": "electron-packager . TimeTracker --platform=linux --arch=x64 --icon=icon.png --out=dist --overwrite",
+        "build-all": "electron-packager . TimeTracker --all --icon=icon.png --out=dist --overwrite"
+    },
+    "devDependencies": {
+        "electron": "^33.0.0",
+        "electron-packager": "^17.1.2"
+    },
+    "author": "",
+    "license": "MIT"
+}

@@ -1,0 +1,18 @@
+{
+    "name": "Time Tracker",
+    "short_name": "TimeTracker",
+    "description": "A local time tracking web application for managing projects and time entries.",
+    "start_url": "index.html",
+    "display": "standalone",
+    "background_color": "#f8fafc",
+    "theme_color": "#4f46e5",
+    "orientation": "any",
+    "icons": [
+        {
+            "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='45' fill='%234f46e5'/><circle cx='50' cy='50' r='35' fill='none' stroke='white' stroke-width='3'/><line x1='50' y1='50' x2='50' y2='25' stroke='white' stroke-width='3' stroke-linecap='round'/><line x1='50' y1='50' x2='65' y2='55' stroke='white' stroke-width='2' stroke-linecap='round'/><circle cx='50' cy='50' r='3' fill='white'/></svg>",
+            "sizes": "any",
+            "type": "image/svg+xml",
+            "purpose": "any"
+        }
+    ]
+}
